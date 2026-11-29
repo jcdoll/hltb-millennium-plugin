@@ -78,14 +78,13 @@ function visible(element: HTMLElement | null): boolean {
   const box = element.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return false;
   return element.checkVisibility
-    ? element.checkVisibility()
+    ? element.checkVisibility({ visibilityProperty: true })
     : getComputedStyle(element).visibility !== 'hidden';
 }
 
 // Themes can move Steam's breadcrumbs out of the title area, or hide them on
 // narrow windows. Keep the card in normal flow beside the title or above the art.
-function mountInHeader(root: Element, card: HTMLElement): boolean {
-  const crumbs = Array.from(root.querySelectorAll<HTMLElement>('.breadcrumbs'));
+function mountInHeader(root: Element, card: HTMLElement, crumbs: HTMLElement[]): boolean {
   const breadcrumb = crumbs.find(visible);
   let host: HTMLElement | null;
   let before: Element | null = null;
@@ -124,13 +123,21 @@ const SETTLE_MS = 30000;
 
 function watchVisiblePlacement(root: Element, card: HTMLElement, position: StorePosition): () => void {
   let lastMove = Date.now();
+  const layoutObserver = new MutationObserver(schedule);
 
   function place() {
     const previousParent = card.parentElement;
 
-    if (position === 'hero' && mountInHeader(root, card)) {
-      if (card.parentElement !== previousParent) lastMove = Date.now();
-      return;
+    if (position === 'hero') {
+      const crumbs = Array.from(root.querySelectorAll<HTMLElement>('.breadcrumbs'));
+      // Themes can hide or reveal the breadcrumbs after the page has settled.
+      for (const crumb of crumbs) {
+        layoutObserver.observe(crumb, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      }
+      if (mountInHeader(root, card, crumbs)) {
+        if (card.parentElement !== previousParent) lastMove = Date.now();
+        return;
+      }
     }
 
     if (card.isConnected && !card.hasAttribute('data-hltb-header')) return;
@@ -166,7 +173,6 @@ function watchVisiblePlacement(root: Element, card: HTMLElement, position: Store
   place();
 
   // Keep following theme and viewport changes after the page settles.
-  const layoutObserver = new MutationObserver(schedule);
   layoutObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('resize', schedule);
 

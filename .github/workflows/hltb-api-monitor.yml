@@ -7,15 +7,46 @@ on:
     - cron: '0 */6 * * *'  # Every 6 hours
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check-api:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install Lua and JSON decoder
+        if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.4 lua-dkjson
 
+      # Lua's io.popen needs a POSIX shell. Use MSYS2 Lua with Windows' own curl.
+      - name: Set up Lua 5.4.8 and dkjson 2.8 on Windows
+        if: runner.os == 'Windows'
+        shell: C:\msys64\usr\bin\bash.exe --noprofile --norc -eo pipefail {0}
+        run: |
+          export PATH=/c/Windows/System32:/usr/bin
+          curl -fsSL https://repo.msys2.org/msys/x86_64/lua-5.4.8-1-x86_64.pkg.tar.zst -o lua.pkg.tar.zst
+          echo '28a11368e1e7e33c209b597d658b7c5ca55f624e73a65dedeb3182796bec6551  lua.pkg.tar.zst' | sha256sum -c -
+          pacman -U --noconfirm ./lua.pkg.tar.zst
+          curl -fsSL https://dkolf.de/dkjson-lua/dkjson-2.8.lua -o dkjson.lua
+          echo 'eb3bf160688fb395a2db6bc52eeff4f7855a6321d2b41bdc754554d13f4e7d44  dkjson.lua' | sha256sum -c -
+
       - name: Search via plugin client and validate completion times
-        run: lua5.4 scripts/check-hltb-api.lua
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export PATH=/c/Windows/System32:/c/msys64/usr/bin:$PATH
+          fi
+          command -v curl
+          curl --version
+          lua -v
+          lua -e 'print(require("dkjson").version)'
+          lua scripts/check-hltb-api.lua

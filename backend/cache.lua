@@ -111,6 +111,10 @@ end
 local function merge_with_existing(new_data, existing_data)
     if not existing_data then return new_data end
     if not new_data then return existing_data end
+    if new_data.game_id and existing_data.game_id
+        and tostring(new_data.game_id) ~= tostring(existing_data.game_id) then
+        return new_data
+    end
 
     local merged = {}
     for k, v in pairs(new_data) do merged[k] = v end

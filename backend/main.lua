@@ -37,13 +37,13 @@ local function get_game_name(app_id)
 end
 
 -- Internal fetch (always hits HLTB API, bypasses cache)
-local function fetch_fresh(app_id, fallback_name)
-    -- Check ID cache for direct lookup
-    local hltb_id = cache.get_hltb_id(app_id)
+local function fetch_fresh(app_id, fallback_name, manual_id)
+    local hltb_id = manual_id or cache.get_hltb_id(app_id)
     if hltb_id then
-        logger:info("ID cache hit for app_id " .. tostring(app_id) .. " -> hltb_id " .. tostring(hltb_id))
+        local source = manual_id and "Game ID override" or "ID cache hit"
+        logger:info(source .. " (AppID " .. tostring(app_id) .. "): HLTB ID " .. tostring(hltb_id))
         local match, err = hltb.fetch_game_by_id(hltb_id)
-        if match then
+        if match and (not manual_id or match.game_id == manual_id) then
             return {
                 searched_name = match.game_name or "",
                 game_id = match.game_id,
@@ -52,26 +52,11 @@ local function fetch_fresh(app_id, fallback_name)
                 comp_plus = utils.seconds_to_hours(match.comp_plus),
                 comp_100 = utils.seconds_to_hours(match.comp_100),
             }
+        end
+        if manual_id then
+            return nil, err or "No data for the manual HLTB ID"
         end
         logger:info("Fetch by ID failed: " .. (err or "unknown") .. ", falling back to name search")
-    end
-
-    -- Game ID override: direct HLTB ID lookup
-    local fix = game_ids[app_id]
-    if fix then
-        logger:info("Game ID override (AppID " .. tostring(app_id) .. "): HLTB ID " .. tostring(fix))
-        local match, err = hltb.fetch_game_by_id(fix)
-        if match then
-            return {
-                searched_name = match.game_name or "",
-                game_id = match.game_id,
-                game_name = match.game_name,
-                comp_main = utils.seconds_to_hours(match.comp_main),
-                comp_plus = utils.seconds_to_hours(match.comp_plus),
-                comp_100 = utils.seconds_to_hours(match.comp_100),
-            }
-        end
-        logger:info("Game ID override fetch failed: " .. (err or "unknown") .. ", falling back to name search")
     end
 
     -- Name-based search path
@@ -119,12 +104,16 @@ end
 
 -- Main function called by frontend and webkit
 function GetHltbData(app_id, fallback_name, force_refresh)
+    local manual_id = game_ids[tonumber(app_id)]
     local success, result = pcall(function()
         local name_hint = (fallback_name and fallback_name ~= "") and fallback_name or nil
         logger:info("GetHltbData called for app_id: " .. tostring(app_id) .. (name_hint and (" (" .. name_hint .. ")") or ""))
 
         -- Check result cache (skip if force refresh)
         local entry, is_stale = cache.get(app_id)
+        if manual_id and entry and (not entry.data or entry.data.game_id ~= manual_id) then
+            entry = nil
+        end
         if not force_refresh and entry then
             local cache_name = entry.data and entry.data.game_name or entry.data and entry.data.searched_name or "unknown"
             logger:info("Cache " .. (is_stale and "stale" or "fresh") .. " hit for app_id " .. tostring(app_id) .. ": " .. cache_name)
@@ -137,7 +126,7 @@ function GetHltbData(app_id, fallback_name, force_refresh)
         end
 
         -- Cache miss or force refresh: fetch from HLTB
-        local data, err = fetch_fresh(app_id, fallback_name)
+        local data, err = fetch_fresh(app_id, fallback_name, manual_id)
         if not data then
             local reason = err or "Unknown error"
             -- Preserve previously fetched live times. Snapshot results are not persisted.
@@ -145,13 +134,13 @@ function GetHltbData(app_id, fallback_name, force_refresh)
                 logger:info("Live fetch failed, keeping cached times: " .. reason)
             else
                 local fallback = snapshot.lookup(app_id)
-                if fallback then
+                if fallback and (not manual_id or fallback.game_id == manual_id) then
                     logger:info("Live fetch failed, using snapshot times: " .. reason)
-                    return json.encode({ success = true, data = fallback, fromCache = false })
+                    return json.encode({ success = true, data = fallback, fromCache = false, manualId = manual_id })
                 end
                 logger:info("Live fetch failed, no fallback times available: " .. reason)
             end
-            return json.encode({ success = false, error = reason })
+            return json.encode({ success = false, error = reason, manualId = manual_id })
         end
 
         -- Cache the result
@@ -167,7 +156,7 @@ function GetHltbData(app_id, fallback_name, force_refresh)
 
     if not success then
         logger:error("GetHltbData error: " .. tostring(result))
-        return json.encode({ success = false, error = tostring(result) })
+        return json.encode({ success = false, error = tostring(result), manualId = manual_id })
     end
 
     return result

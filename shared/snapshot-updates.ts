@@ -93,7 +93,7 @@ export async function fetchSnapshotGame(download: Download, appId: number, bundl
   snapshot_version?: string;
   snapshot_date?: string;
   game_id?: number;
-} | null) {
+} | null, manualId?: number) {
   const now = Date.now();
   if (!pending || now >= nextCheck) {
     nextCheck = now + CHECK_INTERVAL;
@@ -110,7 +110,7 @@ export async function fetchSnapshotGame(download: Download, appId: number, bundl
   if (bundled?.snapshot_date && snapshot.date < bundled.snapshot_date) return null;
 
   const game = snapshot.games.get(appId);
-  if (!game || (!game.main && !game.extras && !game.completionist)) return null;
+  if (!game || (manualId !== undefined && game.id !== manualId) || (!game.main && !game.extras && !game.completionist)) return null;
   return {
     searched_name: game.title,
     game_name: game.title,

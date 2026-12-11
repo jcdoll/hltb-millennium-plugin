@@ -283,3 +283,52 @@ describe("DownloadHltbSnapshot RPC", function()
         assert.equals(file_path, removed)
     end)
 end)
+
+describe("Manual HLTB overrides", function()
+    it("uses the manual ID ahead of cached and imported IDs and filters fallback results", function()
+        local hltb = package.loaded["hltb"]
+        local snapshot = require("hltb_snapshot")
+        local cache = package.loaded["cache"]
+        local mappings = package.loaded["game_ids"]
+        local original_fetch, original_search = hltb.fetch_game_by_id, hltb.search_best_match
+        local original_lookup, original_get, original_id = snapshot.lookup, cache.get, cache.get_hltb_id
+        finally(function()
+            mappings[123] = nil
+            hltb.fetch_game_by_id, hltb.search_best_match = original_fetch, original_search
+            snapshot.lookup, cache.get, cache.get_hltb_id = original_lookup, original_get, original_id
+        end)
+
+        mappings[123] = 456
+        cache.get = function() return { data = { game_id = 789 } }, false end
+        local looked_up
+        cache.get_hltb_id = function() looked_up = "Steam import" end
+        hltb.search_best_match = function() looked_up = "name search" end
+        hltb.fetch_game_by_id = function(id)
+            looked_up = id
+            return { game_id = id, game_name = "Manual Match" }
+        end
+        local live = json.decode(main.GetHltbData(123, "Test"))
+        assert.is_true(live.success)
+        assert.equals(456, looked_up)
+        assert.equals(456, live.data.game_id)
+
+        hltb.fetch_game_by_id = function() return nil, "Upstream unavailable" end
+        snapshot.lookup = function() return { game_id = 789 } end
+        local mismatch = json.decode(main.GetHltbData(123, "Test"))
+        assert.is_false(mismatch.success)
+        assert.equals(456, mismatch.manualId)
+
+        snapshot.lookup = function() return { game_id = 456, comp_main = 12 } end
+        local fallback = json.decode(main.GetHltbData(123, "Test"))
+        assert.is_true(fallback.success)
+        assert.equals(456, fallback.data.game_id)
+        assert.equals(456, fallback.manualId)
+        assert.equals(12, fallback.data.comp_main)
+
+        cache.get = function() return { data = { game_id = 456, comp_main = 5 } }, false end
+        local cached = json.decode(main.GetHltbData(123, "Test"))
+        assert.is_true(cached.fromCache)
+        assert.equals(5, cached.data.comp_main)
+        assert.equals(456, looked_up)
+    end)
+end)

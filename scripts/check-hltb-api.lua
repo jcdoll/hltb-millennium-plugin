@@ -39,13 +39,6 @@ local function request(url, opts)
     if not ok or not status or status < 100 or not body_file then
         return nil, "curl failed (HTTP " .. code_str .. ")"
     end
-    if status == 200 and url == "https://howlongtobeat.com/" then
-        local title = body:lower():match("<title%f[%s>][^>]*>([^<]*)</title%s*>")
-        if title and title:match("^%s*client%s+challenge%s*$") then
-            io.stderr:write("Monitor blocked by a client challenge before endpoint discovery\n")
-            os.exit(1)
-        end
-    end
     return { status = status, body = body }, nil
 end
 

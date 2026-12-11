@@ -149,7 +149,7 @@ function GetHltbData(app_id, fallback_name, force_refresh)
                     logger:info("Live fetch failed, using snapshot times: " .. reason)
                     return json.encode({ success = true, data = fallback, fromCache = false })
                 end
-                logger:error("Fetch failed: " .. reason)
+                logger:info("Live fetch failed, no fallback times available: " .. reason)
             end
             return json.encode({ success = false, error = reason })
         end

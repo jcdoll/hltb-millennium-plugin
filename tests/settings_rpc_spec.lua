@@ -186,10 +186,13 @@ describe("HLTB snapshot fallback", function()
         local snapshot = require("hltb_snapshot")
         local cache = package.loaded["cache"]
         local logger = package.loaded["logger"]
-        local original_error = logger.error
-        local errors = {}
+        local original_info, original_error = logger.info, logger.error
+        local info, errors = {}, {}
+        logger.info = function(_, message) table.insert(info, message) end
         logger.error = function(_, message) table.insert(errors, message) end
-        finally(function() logger.error = original_error end)
+        finally(function()
+            logger.info, logger.error = original_info, original_error
+        end)
 
         local original_search, original_lookup, original_set = hltb.search_best_match, snapshot.lookup, cache.set
         finally(function()
@@ -213,7 +216,14 @@ describe("HLTB snapshot fallback", function()
         local missing = json.decode(main.GetHltbData(999, "Missing Game"))
         assert.is_false(missing.success)
         assert.equals("endpoint discovery failed", missing.error)
-        assert.same({ "Fetch failed: endpoint discovery failed" }, errors)
+        assert.equals(0, #errors)
+        assert.equals("Live fetch failed, no fallback times available: endpoint discovery failed", info[#info])
+
+        hltb.search_best_match = function() error("Unexpected failure") end
+        local unexpected = json.decode(main.GetHltbData(999, "Missing Game"))
+        assert.is_false(unexpected.success)
+        assert.equals(1, #errors)
+        assert.matches("Unexpected failure", errors[1])
     end)
 end)
 

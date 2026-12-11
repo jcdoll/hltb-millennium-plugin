@@ -3,6 +3,8 @@ export interface HltbGameResult {
   searched_name: string;       // Always present - the Steam name we searched for
   game_id?: number;            // Only present if HLTB match found
   game_name?: string;          // HLTB's name for the game (only if found)
+  snapshot_date?: string;
+  snapshot_version?: string;
   comp_main?: number | null;   // hours
   comp_plus?: number | null;   // hours
   comp_100?: number | null;    // hours

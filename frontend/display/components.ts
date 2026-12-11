@@ -18,13 +18,14 @@ function formatTime(hours: number | null | undefined): string {
  *
  * Display state is inferred from the `data` parameter:
  * - `undefined` → Loading (API call in progress, show "Loading...")
+ * - `null` → Unavailable (the request failed)
  * - `data` without `game_id` → Not found (show "Search HLTB" link)
  * - `data` with `game_id` → Found (show "View Details" button)
  */
 export function createDisplay(
   doc: Document,
   settings: PluginSettings,
-  data?: HltbGameResult
+  data?: HltbGameResult | null
 ): HTMLElement {
   const container = doc.createElement('div');
   container.id = CONTAINER_ID;
@@ -62,6 +63,8 @@ export function createDisplay(
   if (data === undefined) {
     // Loading state
     actionHtml = `<li><span class="hltb-label">Loading...</span></li>`;
+  } else if (data === null) {
+    actionHtml = `<li><span class="hltb-label">HowLongToBeat is currently unavailable</span></li>`;
   } else if (!data.game_id) {
     // Not found - show search link
     actionHtml = settings.showViewDetails
@@ -74,11 +77,18 @@ export function createDisplay(
       : '';
   }
 
+  const source = data?.snapshot_date
+    ? '<li><span class="hltb-label hltb-source"></span></li>'
+    : '';
+
   container.innerHTML = `
     <div class="hltb-info">
-      <ul>${statsHtml}${actionHtml}</ul>
+      <ul>${statsHtml}${actionHtml}${source}</ul>
     </div>
   `;
+
+  const sourceLabel = container.querySelector('.hltb-source');
+  if (sourceLabel) sourceLabel.textContent = `Snapshot ${data?.snapshot_date}`;
 
   // Attach click handler
   if (data && settings.showViewDetails) {

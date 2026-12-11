@@ -44,3 +44,7 @@ node_modules/
 package-lock.json
 .millennium/
 nul
+
+# Generated HLTB snapshot
+/backend/hltb_snapshot_data.lua
+/backend/hltb_snapshot_data.lua.*.tmp

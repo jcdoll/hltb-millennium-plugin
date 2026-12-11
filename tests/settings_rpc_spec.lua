@@ -145,3 +145,116 @@ describe("SaveSettings RPC", function()
         assert.is_not_nil(result.error)
     end)
 end)
+
+
+describe("GetHltbData RPC", function()
+    it("keeps cached times when a background refresh fails", function()
+        local hltb = package.loaded["hltb"]
+        local cache = package.loaded["cache"]
+        local cached_data = { game_id = 123, comp_main = 5 }
+        local original_search, original_get, original_set = hltb.search_best_match, cache.get, cache.set
+        finally(function()
+            hltb.search_best_match, cache.get, cache.set = original_search, original_get, original_set
+        end)
+
+        hltb.search_best_match = function() return nil, "endpoint discovery failed" end
+        cache.get = function() return { data = cached_data }, true end
+        cache.set = function(_, data) cached_data = data end
+
+        local refresh = json.decode(main.GetHltbData(456, "Test Game", true))
+        assert.is_false(refresh.success)
+        assert.equals("endpoint discovery failed", refresh.error)
+
+        local cached = json.decode(main.GetHltbData(456, "Test Game"))
+        assert.is_true(cached.fromCache)
+        assert.equals(123, cached.data.game_id)
+        assert.equals(5, cached.data.comp_main)
+    end)
+end)
+
+
+describe("HLTB snapshot fallback", function()
+    it("returns snapshot data without writing it to the live cache", function()
+        local hltb = package.loaded["hltb"]
+        local snapshot = require("hltb_snapshot")
+        local cache = package.loaded["cache"]
+        local original_search, original_lookup, original_set = hltb.search_best_match, snapshot.lookup, cache.set
+        finally(function()
+            hltb.search_best_match, snapshot.lookup, cache.set = original_search, original_lookup, original_set
+        end)
+        hltb.search_best_match = function() return nil, "endpoint discovery failed" end
+        snapshot.lookup = function(app_id)
+            if app_id == 553850 then
+                return { game_id = 129232, comp_main = 31.7, snapshot_date = "2026-12-09" }
+            end
+        end
+        cache.set = function() error("Snapshot data must not be cached as live data") end
+
+        local result = json.decode(main.GetHltbData(553850, "Helldivers 2"))
+        assert.is_true(result.success)
+        assert.equals(129232, result.data.game_id)
+        assert.equals(31.7, result.data.comp_main)
+        assert.equals("2026-12-09", result.data.snapshot_date)
+
+        local missing = json.decode(main.GetHltbData(999, "Missing Game"))
+        assert.is_false(missing.success)
+        assert.equals("endpoint discovery failed", missing.error)
+    end)
+end)
+
+describe("DownloadHltbSnapshot RPC", function()
+    it("only downloads snapshot paths and preserves binary bytes", function()
+        local http = package.loaded["http"]
+        local millennium = package.loaded["millennium"]
+        local original_download, original_install_path = http.download, millennium.get_install_path
+        local original_encoding = package.loaded["utils"]
+        local base = os.tmpname()
+        os.remove(base)
+        local file_path = base .. "/hltb-snapshot-test.tmp"
+        local binary = "a\0\255b"
+        local requests = 0
+
+        finally(function()
+            http.download, millennium.get_install_path = original_download, original_install_path
+            package.loaded["utils"] = original_encoding
+        end)
+
+        millennium.get_install_path = function() return base end
+        package.loaded["utils"] = {
+            uuid = function() return "test" end,
+            hex_encode = function(value)
+                assert.equals(binary, value)
+                return "6100ff62"
+            end,
+        }
+        local original_open, original_remove = io.open, os.remove
+        finally(function()
+            io.open, os.remove = original_open, original_remove
+        end)
+
+        http.download = function(url, path, options)
+            requests = requests + 1
+            assert.equals("https://devln737.github.io/hltb-for-steam-unofficial/data/v2/versions/2026.12.09.7501/snapshot.pack", url)
+            assert.equals(file_path, path)
+            assert.is_false(options.follow_redirects)
+            return { success = true, status = 200, bytes_written = #binary }
+        end
+        io.open = function(path, mode)
+            assert.equals(file_path, path)
+            assert.equals("rb", mode)
+            return {
+                read = function(_, length) return binary:sub(1, length) end,
+                close = function() end,
+            }
+        end
+        local removed
+        os.remove = function(path) removed = path end
+
+        assert.equals("", main.DownloadHltbSnapshot("https://example.com/data"))
+        assert.equals("", main.DownloadHltbSnapshot("../stable.json"))
+        assert.equals(0, requests)
+        assert.equals("6100ff62", json.decode(main.DownloadHltbSnapshot("versions/2026.12.09.7501/snapshot.pack")).hex)
+        assert.equals(1, requests)
+        assert.equals(file_path, removed)
+    end)
+end)

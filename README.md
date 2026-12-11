@@ -9,7 +9,7 @@ A [Millennium](https://steambrew.app/) plugin that displays [How Long To Beat](h
 ## Features
 
 > [!IMPORTANT]
-> HLTB does not have an official public API. This plugin relies on undocumented endpoints that can change without notice. When that happens, the plugin will stop working until the code is updated. This may take a week or more unless you submit a PR.
+> HLTB does not have an official public API. This plugin relies on undocumented endpoints that can change without notice. If a live request fails, the plugin can show estimates from the HLTB snapshot included in its build.
 
 - Shows HLTB completion times on library game pages and store pages:
   - Main Story
@@ -72,7 +72,7 @@ Cache:
 
 ## Known Limitations
 
-HLTB constantly changes their API. This plugin will periodically break for a week or more at a time. This is a known issue across all HLTB data consumers. Set your expectations accordingly or submit a PR.
+When the live API is unavailable, the plugin keeps previously fetched times and uses the bundled snapshot for uncached games with a Steam AppID match. When a fallback is needed, the Library and Store check for signed snapshot updates at most once a day in their respective Steam browser contexts. A verified update is stored locally for future use. The date shown beside snapshot results is the dataset date. Individual games may have been checked earlier.
 
 The plugin determines the HLTB game ID from two sources: the Steam import API (if your profile is public) and the [game IDs](./backend/game_ids.lua) file, which maps Steam AppIDs directly to HLTB game IDs. If neither source has an entry, the plugin falls back to a name-based search which sometimes fails. Feel free to submit a PR for any additional game ID mappings.
 
@@ -120,6 +120,8 @@ Any PRs that don't meet these requirements will be closed.
 Contributions from AI agents are encouraged to help maintain quality and style guidelines. Use the AGENTS.md file and docs. You are still responsible for your work - review the code closely and test thoroughly.
 
 ## Credits
+
+- [DevLn737's HLTB for Steam](https://github.com/DevLn737/hltb-for-steam-unofficial) for the signed snapshot used as the fallback source.
 
 - [How Long To Beat](https://howlongtobeat.com/) for the game completion data
 - [HLTB for Deck](https://github.com/morwy/hltb-for-deck/) for inspiration

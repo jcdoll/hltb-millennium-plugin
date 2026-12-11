@@ -28,6 +28,8 @@ Placeholder for future developer
 - `npm run watch` - Auto-rebuild on file changes
 - `npm run build` - Production build
 
+Production builds download and verify the signed HLTB snapshot, then generate `backend/hltb_snapshot_data.lua` for packaging. This step requires Node.js 20 or newer and access to the snapshot provider on GitHub Pages. The generated index is ignored by Git and belongs in the release's backend directory.
+
 ## Running
 
 Start Steam with `-dev` flag for DevTools and hot reload:

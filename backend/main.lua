@@ -139,15 +139,19 @@ function GetHltbData(app_id, fallback_name, force_refresh)
         -- Cache miss or force refresh: fetch from HLTB
         local data, err = fetch_fresh(app_id, fallback_name)
         if not data then
-            logger:error("Fetch failed: " .. (err or "unknown"))
+            local reason = err or "Unknown error"
             -- Preserve previously fetched live times. Snapshot results are not persisted.
-            if not (entry and entry.data and entry.data.game_id) then
+            if entry and entry.data and entry.data.game_id then
+                logger:info("Live fetch failed, keeping cached times: " .. reason)
+            else
                 local fallback = snapshot.lookup(app_id)
                 if fallback then
+                    logger:info("Live fetch failed, using snapshot times: " .. reason)
                     return json.encode({ success = true, data = fallback, fromCache = false })
                 end
+                logger:error("Fetch failed: " .. reason)
             end
-            return json.encode({ success = false, error = err or "Unknown error" })
+            return json.encode({ success = false, error = reason })
         end
 
         -- Cache the result

@@ -151,6 +151,12 @@ describe("GetHltbData RPC", function()
     it("keeps cached times when a background refresh fails", function()
         local hltb = package.loaded["hltb"]
         local cache = package.loaded["cache"]
+        local logger = package.loaded["logger"]
+        local original_error = logger.error
+        local errors = {}
+        logger.error = function(_, message) table.insert(errors, message) end
+        finally(function() logger.error = original_error end)
+
         local cached_data = { game_id = 123, comp_main = 5 }
         local original_search, original_get, original_set = hltb.search_best_match, cache.get, cache.set
         finally(function()
@@ -169,6 +175,7 @@ describe("GetHltbData RPC", function()
         assert.is_true(cached.fromCache)
         assert.equals(123, cached.data.game_id)
         assert.equals(5, cached.data.comp_main)
+        assert.equals(0, #errors)
     end)
 end)
 
@@ -178,6 +185,12 @@ describe("HLTB snapshot fallback", function()
         local hltb = package.loaded["hltb"]
         local snapshot = require("hltb_snapshot")
         local cache = package.loaded["cache"]
+        local logger = package.loaded["logger"]
+        local original_error = logger.error
+        local errors = {}
+        logger.error = function(_, message) table.insert(errors, message) end
+        finally(function() logger.error = original_error end)
+
         local original_search, original_lookup, original_set = hltb.search_best_match, snapshot.lookup, cache.set
         finally(function()
             hltb.search_best_match, snapshot.lookup, cache.set = original_search, original_lookup, original_set
@@ -195,10 +208,12 @@ describe("HLTB snapshot fallback", function()
         assert.equals(129232, result.data.game_id)
         assert.equals(31.7, result.data.comp_main)
         assert.equals("2026-12-09", result.data.snapshot_date)
+        assert.equals(0, #errors)
 
         local missing = json.decode(main.GetHltbData(999, "Missing Game"))
         assert.is_false(missing.success)
         assert.equals("endpoint discovery failed", missing.error)
+        assert.same({ "Fetch failed: endpoint discovery failed" }, errors)
     end)
 end)
 

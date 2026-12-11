@@ -211,39 +211,31 @@ function M.search(query, options)
     end
 
     if not response then
-        logger:info("Search retry failed: " .. (err or "unknown"))
-        return nil
+        local reason = err or "unknown"
+        logger:info("Search retry failed: " .. reason)
+        return nil, reason
     end
 
     if response.status ~= 200 then
-        logger:info("Search returned HTTP " .. response.status)
-        return nil
+        local reason = "HTTP " .. response.status
+        logger:info("Search returned " .. reason)
+        return nil, reason
     end
 
     local success, data = pcall(json.decode, response.body)
-    if not success or not data then
-        logger:info("Invalid JSON response for search")
-        return nil
+    if not success or type(data) ~= "table" then
+        return nil, "Invalid JSON response for search"
     end
 
-    if type(data.data) ~= "table" then
-        logger:info("Unexpected JSON data for search results: data is not array")
-        return nil
+    if type(data.data) ~= "table" or (next(data.data) and #data.data == 0) then
+        return nil, "Unexpected search response: data is not an array"
     end
 
     -- Validate each item has required fields
     for _, item in ipairs(data.data) do
-        if type(item.game_id) ~= "number" then
-            logger:info("Unexpected JSON data for search results: game_id is not number")
-            return nil
-        end
-        if type(item.game_name) ~= "string" then
-            logger:info("Unexpected JSON data for search results: game_name is not string")
-            return nil
-        end
-        if type(item.comp_all_count) ~= "number" then
-            logger:info("Unexpected JSON data for search results: comp_all_count is not number")
-            return nil
+        if type(item) ~= "table" or type(item.game_id) ~= "number"
+            or type(item.game_name) ~= "string" or type(item.comp_all_count) ~= "number" then
+            return nil, "Unexpected search response: invalid game entry"
         end
     end
 

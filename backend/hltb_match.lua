@@ -25,10 +25,13 @@ local function should_retry_with_simplified(distance, name_length)
 end
 
 -- Search and find best match for a given query
--- Returns: best_item, best_distance (or nil, nil if no results)
+-- Returns the best item and distance, or nil, nil, error if the search fails.
 local function find_best_match(query, steam_app_id)
-    local search_results = api.search(query)
-    if not search_results or #search_results.data == 0 then
+    local search_results, err = api.search(query)
+    if not search_results then
+        return nil, nil, err or "Search failed"
+    end
+    if #search_results.data == 0 then
         return nil, nil
     end
 
@@ -105,7 +108,10 @@ function M.search_best_match(app_name, steam_app_id)
     logger:info("Searching HLTB for: " .. app_name)
 
     -- Try with original (sanitized) name first
-    local best_item, best_distance = find_best_match(app_name, steam_app_id)
+    local best_item, best_distance, err = find_best_match(app_name, steam_app_id)
+    if err then
+        return nil, err
+    end
 
     -- Check if we should retry with simplified name
     local simplified_name = utils.simplify_game_name(app_name)
@@ -116,7 +122,10 @@ function M.search_best_match(app_name, steam_app_id)
 
     if should_retry then
         logger:info("Retrying search with simplified name: " .. simplified_name)
-        local retry_item, retry_distance = find_best_match(simplified_name, steam_app_id)
+        local retry_item, retry_distance, retry_err = find_best_match(simplified_name, steam_app_id)
+        if retry_err and not best_item then
+            return nil, retry_err
+        end
 
         -- Use retry result if it's better (or if original had no results)
         if retry_item and (best_item == nil or retry_distance < best_distance) then

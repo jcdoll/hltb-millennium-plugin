@@ -145,3 +145,190 @@ describe("SaveSettings RPC", function()
         assert.is_not_nil(result.error)
     end)
 end)
+
+
+describe("GetHltbData RPC", function()
+    it("keeps cached times when a background refresh fails", function()
+        local hltb = package.loaded["hltb"]
+        local cache = package.loaded["cache"]
+        local logger = package.loaded["logger"]
+        local original_error = logger.error
+        local errors = {}
+        logger.error = function(_, message) table.insert(errors, message) end
+        finally(function() logger.error = original_error end)
+
+        local cached_data = { game_id = 123, comp_main = 5 }
+        local original_search, original_get, original_set = hltb.search_best_match, cache.get, cache.set
+        finally(function()
+            hltb.search_best_match, cache.get, cache.set = original_search, original_get, original_set
+        end)
+
+        hltb.search_best_match = function() return nil, "endpoint discovery failed" end
+        cache.get = function() return { data = cached_data }, true end
+        cache.set = function(_, data) cached_data = data end
+
+        local refresh = json.decode(main.GetHltbData(456, "Test Game", true))
+        assert.is_false(refresh.success)
+        assert.equals("endpoint discovery failed", refresh.error)
+
+        local cached = json.decode(main.GetHltbData(456, "Test Game"))
+        assert.is_true(cached.fromCache)
+        assert.equals(123, cached.data.game_id)
+        assert.equals(5, cached.data.comp_main)
+        assert.equals(0, #errors)
+    end)
+end)
+
+
+describe("HLTB snapshot fallback", function()
+    it("returns snapshot data without writing it to the live cache", function()
+        local hltb = package.loaded["hltb"]
+        local snapshot = require("hltb_snapshot")
+        local cache = package.loaded["cache"]
+        local logger = package.loaded["logger"]
+        local original_info, original_error = logger.info, logger.error
+        local info, errors = {}, {}
+        logger.info = function(_, message) table.insert(info, message) end
+        logger.error = function(_, message) table.insert(errors, message) end
+        finally(function()
+            logger.info, logger.error = original_info, original_error
+        end)
+
+        local original_search, original_lookup, original_set = hltb.search_best_match, snapshot.lookup, cache.set
+        finally(function()
+            hltb.search_best_match, snapshot.lookup, cache.set = original_search, original_lookup, original_set
+        end)
+        hltb.search_best_match = function() return nil, "endpoint discovery failed" end
+        snapshot.lookup = function(app_id)
+            if app_id == 553850 then
+                return { game_id = 129232, comp_main = 31.7, snapshot_date = "2026-12-09" }
+            end
+        end
+        cache.set = function() error("Snapshot data must not be cached as live data") end
+
+        local result = json.decode(main.GetHltbData(553850, "Helldivers 2"))
+        assert.is_true(result.success)
+        assert.equals(129232, result.data.game_id)
+        assert.equals(31.7, result.data.comp_main)
+        assert.equals("2026-12-09", result.data.snapshot_date)
+        assert.equals(0, #errors)
+
+        local missing = json.decode(main.GetHltbData(999, "Missing Game"))
+        assert.is_false(missing.success)
+        assert.equals("endpoint discovery failed", missing.error)
+        assert.equals(0, #errors)
+        assert.equals("Live fetch failed, no fallback times available: endpoint discovery failed", info[#info])
+
+        hltb.search_best_match = function() error("Unexpected failure") end
+        local unexpected = json.decode(main.GetHltbData(999, "Missing Game"))
+        assert.is_false(unexpected.success)
+        assert.equals(1, #errors)
+        assert.matches("Unexpected failure", errors[1])
+    end)
+end)
+
+describe("DownloadHltbSnapshot RPC", function()
+    it("only downloads snapshot paths and preserves binary bytes", function()
+        local http = package.loaded["http"]
+        local millennium = package.loaded["millennium"]
+        local original_download, original_install_path = http.download, millennium.get_install_path
+        local original_encoding = package.loaded["utils"]
+        local base = os.tmpname()
+        os.remove(base)
+        local file_path = base .. "/hltb-snapshot-test.tmp"
+        local binary = "a\0\255b"
+        local requests = 0
+
+        finally(function()
+            http.download, millennium.get_install_path = original_download, original_install_path
+            package.loaded["utils"] = original_encoding
+        end)
+
+        millennium.get_install_path = function() return base end
+        package.loaded["utils"] = {
+            uuid = function() return "test" end,
+            hex_encode = function(value)
+                assert.equals(binary, value)
+                return "6100ff62"
+            end,
+        }
+        local original_open, original_remove = io.open, os.remove
+        finally(function()
+            io.open, os.remove = original_open, original_remove
+        end)
+
+        http.download = function(url, path, options)
+            requests = requests + 1
+            assert.equals("https://devln737.github.io/hltb-for-steam-unofficial/data/v2/versions/2026.12.09.7501/snapshot.pack", url)
+            assert.equals(file_path, path)
+            assert.is_false(options.follow_redirects)
+            return { success = true, status = 200, bytes_written = #binary }
+        end
+        io.open = function(path, mode)
+            assert.equals(file_path, path)
+            assert.equals("rb", mode)
+            return {
+                read = function(_, length) return binary:sub(1, length) end,
+                close = function() end,
+            }
+        end
+        local removed
+        os.remove = function(path) removed = path end
+
+        assert.equals("", main.DownloadHltbSnapshot("https://example.com/data"))
+        assert.equals("", main.DownloadHltbSnapshot("../stable.json"))
+        assert.equals(0, requests)
+        assert.equals("6100ff62", json.decode(main.DownloadHltbSnapshot("versions/2026.12.09.7501/snapshot.pack")).hex)
+        assert.equals(1, requests)
+        assert.equals(file_path, removed)
+    end)
+end)
+
+describe("Manual HLTB overrides", function()
+    it("uses the manual ID ahead of cached and imported IDs and filters fallback results", function()
+        local hltb = package.loaded["hltb"]
+        local snapshot = require("hltb_snapshot")
+        local cache = package.loaded["cache"]
+        local mappings = package.loaded["game_ids"]
+        local original_fetch, original_search = hltb.fetch_game_by_id, hltb.search_best_match
+        local original_lookup, original_get, original_id = snapshot.lookup, cache.get, cache.get_hltb_id
+        finally(function()
+            mappings[123] = nil
+            hltb.fetch_game_by_id, hltb.search_best_match = original_fetch, original_search
+            snapshot.lookup, cache.get, cache.get_hltb_id = original_lookup, original_get, original_id
+        end)
+
+        mappings[123] = 456
+        cache.get = function() return { data = { game_id = 789 } }, false end
+        local looked_up
+        cache.get_hltb_id = function() looked_up = "Steam import" end
+        hltb.search_best_match = function() looked_up = "name search" end
+        hltb.fetch_game_by_id = function(id)
+            looked_up = id
+            return { game_id = id, game_name = "Manual Match" }
+        end
+        local live = json.decode(main.GetHltbData(123, "Test"))
+        assert.is_true(live.success)
+        assert.equals(456, looked_up)
+        assert.equals(456, live.data.game_id)
+
+        hltb.fetch_game_by_id = function() return nil, "Upstream unavailable" end
+        snapshot.lookup = function() return { game_id = 789 } end
+        local mismatch = json.decode(main.GetHltbData(123, "Test"))
+        assert.is_false(mismatch.success)
+        assert.equals(456, mismatch.manualId)
+
+        snapshot.lookup = function() return { game_id = 456, comp_main = 12 } end
+        local fallback = json.decode(main.GetHltbData(123, "Test"))
+        assert.is_true(fallback.success)
+        assert.equals(456, fallback.data.game_id)
+        assert.equals(456, fallback.manualId)
+        assert.equals(12, fallback.data.comp_main)
+
+        cache.get = function() return { data = { game_id = 456, comp_main = 5 } }, false end
+        local cached = json.decode(main.GetHltbData(123, "Test"))
+        assert.is_true(cached.fromCache)
+        assert.equals(5, cached.data.comp_main)
+        assert.equals(456, looked_up)
+    end)
+end)

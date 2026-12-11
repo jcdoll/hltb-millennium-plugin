@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "millennium-ttc --build dev",
     "watch": "millennium-ttc --build dev --watch",
+    "prebuild": "node scripts/import-hltb-snapshot.js",
     "build": "millennium-ttc --build prod"
   },
   "dependencies": {

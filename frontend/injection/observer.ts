@@ -11,7 +11,7 @@ import {
 import { injectStyles } from '../display/styles';
 
 let currentAppId: number | null = null;
-let currentData: HltbGameResult | null = null;
+let currentData: HltbGameResult | null | undefined;
 let processingAppId: number | null = null;
 let currentDoc: Document | null = null;
 let currentMode: UIMode | null = null;
@@ -20,7 +20,7 @@ let routePatchCleanup: (() => void) | null = null;
 
 export function resetState(): void {
   currentAppId = null;
-  currentData = null;
+  currentData = undefined;
   processingAppId = null;
   currentDoc = null;
   currentMode = null;
@@ -31,7 +31,7 @@ export function refreshDisplay(): void {
   if (!currentDoc || !currentMode) return;
 
   // No data yet - nothing to refresh
-  if (!currentAppId || !currentData) return;
+  if (!currentAppId || currentData === undefined) return;
 
   const settings = getSettings();
   const existing = getExistingDisplay(currentDoc);
@@ -96,11 +96,10 @@ async function handleGamePage(doc: Document, mode: UIMode): Promise<void> {
     const result = await fetchHltbData(appId, gameName);
 
     const updateDisplay = (data: HltbGameResult | null) => {
-      if (!data) return false;
       const existing = getExistingDisplay(doc);
       if (!existing) return false;
 
-      log('Updating display:', data.game_name || data.searched_name);
+      log('Updating display:', data?.game_name || data?.searched_name || 'HLTB unavailable');
       existing.replaceWith(createDisplay(doc, settings, data));
       return true;
     };
@@ -128,6 +127,10 @@ async function handleGamePage(doc: Document, mode: UIMode): Promise<void> {
     }
   } catch (e) {
     log('Error fetching HLTB data:', e);
+    if (currentAppId === appId && currentDoc === doc) {
+      currentData = null;
+      getExistingDisplay(doc)?.replaceWith(createDisplay(doc, getSettings(), currentData));
+    }
   } finally {
     // Clear processing lock only if we're still processing this app
     if (processingAppId === appId) {

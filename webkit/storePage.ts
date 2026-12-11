@@ -59,7 +59,10 @@ function displayData(
     <p class="hltb-store-title">${compact && linkHtml ? linkHtml : 'How Long To Beat'}</p>
     <div class="hltb-store-rows">${rows}</div>
     ${compact ? '' : linkHtml}
+    ${data.snapshot_date ? '<p class="hltb-store-loading hltb-store-source"></p>' : ''}
   `;
+  const source = container.querySelector('.hltb-store-source');
+  if (source) source.textContent = `Snapshot ${data.snapshot_date}`;
 }
 
 const SIDEBAR_SELECTOR = 'div.rightcol.game_meta_data';
@@ -194,7 +197,7 @@ function watchVisiblePlacement(root: Element, card: HTMLElement, position: Store
   };
 }
 
-function watchPlacement(root: Element, card: HTMLElement, position: StorePosition): () => void {
+function watchPlacement(root: Element, card: HTMLElement, position: StorePosition): void {
   let stopWatching: (() => void) | undefined;
 
   function pause() {
@@ -212,13 +215,6 @@ function watchPlacement(root: Element, card: HTMLElement, position: StorePositio
   window.addEventListener('pagehide', pause);
   window.addEventListener('pageshow', syncVisibility);
   syncVisibility();
-
-  return () => {
-    pause();
-    document.removeEventListener('visibilitychange', syncVisibility);
-    window.removeEventListener('pagehide', pause);
-    window.removeEventListener('pageshow', syncVisibility);
-  };
 }
 
 function waitForStoreContainer(timeoutMs: number): Promise<Element | null> {
@@ -301,17 +297,16 @@ export async function initStorePage(appId: number): Promise<void> {
 
   const card = createLoadingDisplay();
   const root = container.closest('.game_page_background') ?? container.parentElement ?? container;
-  const stopWatching = watchPlacement(root, card, storePosition);
+  watchPlacement(root, card, storePosition);
   const name = document.querySelector('.apphub_AppName')?.textContent?.trim();
   const result = await fetchHltbData(appId, name);
-  if (!result.data) {
-    stopWatching();
-    card.remove();
-    return;
-  }
-
   const compact = storePosition === 'hero';
-  displayData(card, result.data, showViewDetails, compact);
+  if (result.data) {
+    displayData(card, result.data, showViewDetails, compact);
+  } else {
+    const status = card.querySelector('.hltb-store-loading');
+    if (status) status.textContent = 'HowLongToBeat is currently unavailable';
+  }
   result.refreshPromise?.then(data => {
     if (data) displayData(card, data, showViewDetails, compact);
   });

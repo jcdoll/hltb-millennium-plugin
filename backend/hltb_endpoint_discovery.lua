@@ -53,6 +53,15 @@ local function get_homepage()
         return nil
     end
 
+    if type(response.body) ~= "string" or response.body == "" then
+        logger:info("HLTB homepage returned an empty response")
+        return nil
+    end
+    if response.body:find("<title>Client Challenge</title>", 1, true) then
+        logger:info("HLTB homepage returned a client challenge")
+        return nil
+    end
+
     cached_homepage = response.body
     return cached_homepage
 end

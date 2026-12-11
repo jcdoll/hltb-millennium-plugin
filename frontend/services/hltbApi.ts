@@ -1,3 +1,4 @@
+import { fetchSnapshotGame } from '../../shared/snapshot-updates';
 import { callable } from '@steambrew/client';
 import type { HltbGameResult, FetchResult } from '../types';
 import { log, logError } from './logger';
@@ -5,12 +6,14 @@ import { log, logError } from './logger';
 interface BackendResponse {
   success: boolean;
   error?: string;
+  manualId?: number;
   data?: HltbGameResult;
   fromCache?: boolean;
   isStale?: boolean;
 }
 
 const GetHltbData = callable<[{ app_id: number; fallback_name?: string; force_refresh?: boolean }], string>('GetHltbData');
+const DownloadHltbSnapshot = callable<[{ path: string }], string>('DownloadHltbSnapshot');
 const InitIdCacheRpc = callable<[{ steam_user_id: string }], string>('InitIdCache');
 
 async function fetchFromBackend(appId: number, gameName?: string, forceRefresh?: boolean): Promise<BackendResponse | null> {
@@ -28,7 +31,6 @@ async function fetchFromBackend(appId: number, gameName?: string, forceRefresh?:
 
     if (!result.success) {
       log('Backend error:', result.error);
-      return null;
     }
 
     return result;
@@ -41,8 +43,11 @@ async function fetchFromBackend(appId: number, gameName?: string, forceRefresh?:
 export async function fetchHltbData(appId: number, gameName?: string): Promise<FetchResult> {
   const response = await fetchFromBackend(appId, gameName);
 
-  if (!response) {
-    return { data: null, fromCache: false, refreshPromise: null };
+  if (!response?.success) {
+    const refreshPromise = response
+      ? fetchSnapshotGame(DownloadHltbSnapshot, appId, null, response.manualId)
+      : null;
+    return { data: null, fromCache: false, refreshPromise };
   }
 
   const data = response.data ?? null;
@@ -54,11 +59,18 @@ export async function fetchHltbData(appId: number, gameName?: string): Promise<F
 
   if (response.fromCache && shouldRefresh) {
     log('Cache hit:', appId, response.isStale ? '(stale)' : '(miss, refetching)');
-    const refreshPromise = fetchFromBackend(appId, gameName, true).then((r) => r?.data ?? null);
+    const refreshPromise = fetchFromBackend(appId, gameName, true).then(async (r) => {
+      const refreshed = r?.data ?? null;
+      if (r && (refreshed?.snapshot_date || (!refreshed && isMiss))) {
+        return await fetchSnapshotGame(DownloadHltbSnapshot, appId, refreshed, r.manualId) ?? refreshed;
+      }
+      return refreshed;
+    });
     return { data, fromCache: true, refreshPromise };
   }
 
-  return { data, fromCache: response.fromCache ?? false, refreshPromise: null };
+  const refreshPromise = data?.snapshot_date ? fetchSnapshotGame(DownloadHltbSnapshot, appId, data, response.manualId) : null;
+  return { data, fromCache: response.fromCache ?? false, refreshPromise };
 }
 
 export async function initializeIdCache(steamUserId: string): Promise<boolean> {

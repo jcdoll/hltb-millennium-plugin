@@ -129,6 +129,16 @@ describe("cache", function()
             assert.is_false(is_stale)
         end)
 
+        it("does not copy completion times across different HLTB IDs", function()
+            cache.set(12345, { game_id = 1, comp_main = 10, comp_100 = 30 })
+            cache.set(12345, { game_id = 2, comp_main = 20 })
+
+            local entry = cache.get(12345)
+            assert.equals(2, entry.data.game_id)
+            assert.equals(20, entry.data.comp_main)
+            assert.is_nil(entry.data.comp_100)
+        end)
+
         it("preserves existing times when new data is empty search miss", function()
             cache.set(12345, {
                 searched_name = "Dark Souls",

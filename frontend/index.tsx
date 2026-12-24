@@ -284,7 +284,8 @@ export default definePlugin(() => {
 
   Millennium.AddWindowCreateHook?.((context: any) => {
     // Only handle main Steam windows (Desktop or Big Picture)
-    if (!context.m_strName?.startsWith('SP ')) return;
+    // The login window can open after the main window on a silent start
+    if (!context.m_strName?.startsWith('SP ') || context.m_strName.includes('LoginWindow')) return;
 
     const doc = context.m_popup?.document;
     if (!doc?.body) return;

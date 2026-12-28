@@ -112,8 +112,9 @@ async function handleGamePage(doc: Document, mode: UIMode): Promise<void> {
     }
 
     // Store and display the data
-    currentData = result.data;
-    updateDisplay(result.data);
+    // On a failed fetch, show the search link instead of leaving "Loading..." up
+    currentData = result.data ?? { searched_name: gameName ?? '' };
+    updateDisplay(currentData);
 
     // Handle background refresh for stale data
     if (result.refreshPromise) {

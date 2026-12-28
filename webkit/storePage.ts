@@ -49,10 +49,10 @@ function displayData(
   let linkHtml = '';
   if (showViewDetails) {
     const href = data.game_id
-      ? `https://howlongtobeat.com/game/${data.game_id}`
-      : `https://howlongtobeat.com/?q=${encodeURIComponent(data.searched_name)}`;
+      ? `steam://openurl_external/https://howlongtobeat.com/game/${data.game_id}`
+      : `steam://openurl_external/https://howlongtobeat.com/?q=${encodeURIComponent(data.searched_name)}`;
     const label = compact ? 'How Long To Beat ↗' : data.game_id ? 'View Details' : 'Search HLTB';
-    linkHtml = `<a class="hltb-store-link" href="${href}" target="_blank">${label}</a>`;
+    linkHtml = `<a class="hltb-store-link" href="${href}">${label}</a>`;
   }
 
   container.innerHTML = `

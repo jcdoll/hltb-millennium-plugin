@@ -21,7 +21,10 @@ local M = {}
 M.BASE_URL = "https://howlongtobeat.com/"
 M.REFERER_HEADER = M.BASE_URL
 M.TIMEOUT = 60                        -- HTTP request timeout in seconds
-M.USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+-- Honest client-identifying user agent. HLTB serves a Fastly "Client Challenge"
+-- page to clients that pose as a browser but are not one, so identify the app
+-- instead. All HLTB requests in the backend use this constant.
+M.USER_AGENT = "hltb-for-millennium (+https://github.com/jcdoll/hltb-millennium-plugin)"
 
 -- Cache
 local cached_homepage = nil

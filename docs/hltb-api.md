@@ -27,6 +27,17 @@ when supplied and adds the payload field only when both are present.
 The scheduled API monitor uses this same Lua client for discovery, authentication,
 search, and retries, then checks completion times for Dark Souls (HLTB ID 2224).
 
+### Bot Blocking
+
+HLTB serves a Fastly "Client Challenge" page (HTTP 200 HTML that requires
+JavaScript) to clients that pose as a browser but are not one, so JSON parsing
+fails even when the HTTP status is 200. All requests therefore send an honest,
+app-identifying user agent defined in `backend/hltb_endpoint_discovery.lua`
+(`M.USER_AGENT`): `hltb-for-millennium (+https://github.com/jcdoll/hltb-millennium-plugin)`.
+Do not revert to a browser user agent; this follows the fix in the Python API
+([issue #62](https://github.com/ScrappyCocco/HowLongToBeat-PythonAPI/issues/62),
+[PR #63](https://github.com/ScrappyCocco/HowLongToBeat-PythonAPI/pull/63)).
+
 ### Search Results
 
 The search response includes completion times directly:

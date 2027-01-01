@@ -23,7 +23,7 @@ package.loaded["logger"] = {
 }
 package.loaded["hltb_endpoint_discovery"] = {
     BASE_URL = "https://howlongtobeat.com/",
-    USER_AGENT = "Mozilla/5.0 Test",
+    USER_AGENT = "test-agent",
     REFERER_HEADER = "https://howlongtobeat.com/",
     TIMEOUT = 10,
     get_build_id = function() return "test-build-id" end,
@@ -350,7 +350,7 @@ describe("hltb_api", function()
             local build_idx = 0
             package.loaded["hltb_endpoint_discovery"] = {
                 BASE_URL = "https://howlongtobeat.com/",
-                USER_AGENT = "Mozilla/5.0 Test",
+                USER_AGENT = "test-agent",
                 REFERER_HEADER = "https://howlongtobeat.com/",
                 TIMEOUT = 10,
                 get_build_id = function()
